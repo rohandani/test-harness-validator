@@ -1,17 +1,17 @@
 ---
 name: transformation-workflow
-description: Use when starting, resuming, or retrying an AI Transform Validator job. Documents the 14-state customer-side workflow lifecycle (CREATED through REPORT_READY/FAILED/CANCELLED) implemented by WorkflowEngine, including legal state transitions and the retry contract.
+description: Use when running an AI Transform Validator job through analyze_and_prepare, approve_test_plan and push_artifacts_to_s3. Documents the states a job actually moves through (CREATED to APPROVED; the later states are defined but not built), the needs_input questions asked before a job exists, and the post-approval backup. Retry exists only inside WorkflowEngine; no tool exposes it.
 ---
 
 # Transformation Workflow
 
 This skill documents the customer-side job lifecycle implemented by the
-`WorkflowEngine` class in `customer-agent/approval/workflowEngine.ts`
-(TypeScript; this module was ported from an earlier Python
-implementation of the same name — behavior is unchanged). Read it before
-starting a new job (`createJob()`) or resuming/retrying an existing one.
+`WorkflowEngine` class in `customer-agent/approval/workflowEngine.ts`.
+Read it before running a job with `analyze_and_prepare`. Today a job moves
+from `CREATED` to `APPROVED` and stops; the states after that are defined
+but no tool enters them.
 
-## The 14 states (verbatim, spec section 3)
+## The 14 states (defined in `workflowEngine.ts`)
 
 ```
 CREATED
@@ -202,11 +202,16 @@ confirmed `run_baseline_tests`) -> review the report -> `approve_test_plan` ->
 `push_artifacts_to_s3` -> notify. `approve_test_plan` records digests of the
 generated files when `generatedTestsApproval` is `required` (the default);
 `push_artifacts_to_s3` then refuses if they changed and also uploads them.
+`approve_test_plan` also returns a read-only `verification_summary` (verified,
+unverified, failing-on-baseline); it changes no approval, digest or gate.
 
 ## Side-effect ownership (for later phases)
 
+Today a job reaches `APPROVED` and stops. No tool enters `TRANSFORMING`,
+`PACKAGING`, `UPLOADING`, `VALIDATING` or `REPORT_READY`: they exist in the
+state machine only. The rows from `TRANSFORMING` on are planned, not built.
 Phase 1 only defines states and transition rules — none of the
-subpackages below are implemented yet, and this table is forward
+subpackages for those rows are implemented yet, and this table is forward
 documentation for when they are:
 
 | Transition | Owning subpackage |
@@ -215,12 +220,15 @@ documentation for when they are:
 | → BASELINE_CAPTURE | `customer-agent/baseline/` |
 | → TEST_PLAN_GENERATION / → TEST_PLAN_REVISION | `customer-agent/test-generator/` |
 | → AWAITING_USER_APPROVAL / → APPROVED | `customer-agent/approval/` |
-| → TRANSFORMING | `customer-agent/transform-adapter/` |
-| → PACKAGING | `customer-agent/artifact-packager/` |
-| → UPLOADING / → VALIDATING / → REPORT_READY | platform-side (`platform/`), out of Phase 1 scope |
+| → TRANSFORMING | not built (`transform-adapter/` only discovers tests and scans source; it does not transform) |
+| → PACKAGING | not built (`customer-agent/artifact-packager/` is an empty placeholder) |
+| → UPLOADING / → VALIDATING / → REPORT_READY | not built (platform-side, `platform/`, out of Phase 1 scope) |
 
 ## Retry contract ("safe retry")
 
+Engine-internal: no MCP tool, CLI command or other code calls `retry()`
+today, so the agent cannot retry a job. This section describes what the
+engine does if it is called.
 A "safe retry" is calling `WorkflowEngine.retry(jobId)` on a job whose
 current state is `FAILED`. This is a separate, adjacency-bypassing write
 path — not a call through `transition()` — so it is not constrained by
@@ -248,9 +256,4 @@ Re-invoking `retry()` on the same `jobId` therefore resumes the job from
 the last persisted pre-failure state, never from `CREATED`.
 
 ## Implementation note
-
-This module was originally implemented in Python
-(`customer_agent.approval.workflow_engine`) and was ported 1:1 to
-TypeScript; the state machine, SQLite schema, and all behavior described
-above are unchanged by the port. Persistence uses Node's built-in
-`node:sqlite` module (no third-party database dependency).
+Persistence uses Node's built-in `node:sqlite` module (no third-party database dependency).
