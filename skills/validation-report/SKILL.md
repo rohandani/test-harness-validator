@@ -1,6 +1,6 @@
 ---
 name: validation-report
-description: Use before presenting a UAT readiness report to the user. Documents the required report structure, the four possible outcomes (READY_FOR_UAT, REQUIRES_FIXES, INSUFFICIENT_EVIDENCE, EXECUTION_FAILED), and the rule that automated test success is never equivalent to final user acceptance.
+description: Reference for a future UAT readiness report; no tool produces one yet (not built). Documents the planned report structure, the four possible outcomes (READY_FOR_UAT, REQUIRES_FIXES, INSUFFICIENT_EVIDENCE, EXECUTION_FAILED), the rule that automated test success is never equivalent to final user acceptance, and what the HTML test-plan report shows today.
 ---
 
 # Validation Report
@@ -38,7 +38,16 @@ HTML report as "Generated tests" and baseline results sections, and are
 the reference for a later comparison. Do not present them as a UAT
 readiness report.
 
-## Report structure (spec section 12)
+Baseline results label every test `verified`, `unverified`, `failing-on-baseline`,
+`not-run` or `proposed`, and carry a `verification_summary` with a one-line summary.
+Read it before you describe the baseline. Unverified means written but never
+executed against the legacy code. It is not evidence of coverage: never call an
+unverified test "covered", "passed" or "verified". Running unverified tests on a VM,
+in Docker or against real services is not built, and a test is unverified only when
+the agent marked it (the Power cannot detect an unmarked test that secretly needs a
+real service; it shows up as failing-on-baseline).
+
+## Report structure
 
 A UAT readiness report, machine-readable (JSON) and human-readable
 (HTML), must include:
