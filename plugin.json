@@ -2,8 +2,8 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "kiro-transform-validator",
   "displayName": "FA Test Harness",
-  "version": "0.1.0",
-  "description": "Validates AI-driven legacy modernization by orchestrating analysis, AI-assisted test generation, mandatory human approval, AWS Transform execution, and independent regression validation. Keeps the customer's AWS account separate from the validation platform's isolated VM-based execution environment. Guards every transformation behind an explicit, re-displayed, user-approved test plan tied to a specific repository revision.",
+  "version": "1.0.0",
+  "description": "Puts an approval gate in front of AI-assisted legacy modernization: analyzes a repository, builds a test plan and baseline tests from its real tests, requires an explicit, re-displayed, user-approved test plan tied to a specific repository revision, and backs up the approved artifacts. Not built yet: triggering AWS Transform, packaging and the independent regression validation run.",
   "author": {
     "name": "ai-transform-validator"
   },
@@ -13,7 +13,7 @@
     "validation",
     "UAT",
     "regression",
-    "Java",
+    "Python",
     "legacy",
     "FA Test Harness",
     "Test Harness",
