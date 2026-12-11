@@ -1,6 +1,6 @@
 ---
 name: test-plan-review
-description: Use before displaying a generated test plan for user approval, or before interpreting any user response to a displayed plan. Documents what must be shown, the four allowed user actions (approve/revise/reject/add-or-remove scenarios), and why only an explicit record_approval() call counts as approval.
+description: Use before displaying a generated test plan for user approval, or before interpreting any user response to a displayed plan. Documents what must be shown, the four allowed user actions (approve/revise/reject/add-or-remove scenarios), and why only an explicit approve_test_plan call counts as approval.
 ---
 
 # Test Plan Review
@@ -31,7 +31,7 @@ This is in addition to, not instead of, the application overview /
 scenario summary described below — the HTML report is the re-displayed
 artifact being approved; the summary below is what to say about it.
 
-## What must be displayed (spec section 6)
+## What must be displayed
 
 Before transformation, present a concise test-plan review that includes:
 
@@ -193,6 +193,37 @@ calling agent and saved with `save_generated_tests`) or `reference`
   `upload_artifacts/reference/` for the next job, except tests that fail on
   the legacy code, which are held back and named in the response.
 
+### Verified and unverified tests in the plan
+
+Generated tests may be marked as needing an external resource (a real database
+server, a real service, real credentials, a running application). Those are
+labelled `unverified`: written, never run against the legacy code. Use plain
+words with the user:
+
+- `verified`: ran against the legacy code and passed. `unverified`: written, not
+  run. `failing-on-baseline`: ran and failed. `not-run`: did not run (this is
+  also what a marked test is when the run stopped before the test step).
+  `proposed`: a placeholder, no test code.
+- Never call an unverified test "covered", "passed" or "verified". Unverified
+  means written but never executed against the legacy code. It is not evidence of
+  coverage. Running unverified tests on a VM, in Docker or against real services
+  is not built.
+- A test is unverified only when the agent marked it; the Power cannot detect an
+  unmarked test that secretly needs a real service, and such a test shows up as
+  failing-on-baseline.
+- Read `verification_summary` in the `approve_test_plan` response and show its
+  `line` to the user together with the approval outcome. Its `basis` is
+  `results-file` after a fresh real run (for example `3 verified, 2 unverified
+  (need: http-service, postgres), 1 failing on baseline`), or `static-reading`
+  before a run, when the results are stale or from a run that executed nothing
+  (it says how many tests are marked and that the rest are not run yet; read
+  `resultsNote` for why the results file was not used). `unavailable` means the
+  line could not be built; the approval still stands. It arrives with the
+  decision, so it cannot inform that decision: before asking, use the `line` in
+  `results/baseline-results.json` (`verification_summary`) and the report.
+- Routes and functions with `covered_by_unverified_only` are named only by
+  unverified tests; do not count them as covered by a run.
+
 ## Hard rule: a conversational "looks good" is never approval
 
 Approval is a specific, recorded decision against a specific displayed
@@ -240,10 +271,3 @@ that the approved artifacts were backed up (the bucket and job id are
 enough for the notification; the raw S3 keys are available in the tool
 response if more detail is needed). See the `transformation-workflow`
 skill for the same rule from the workflow-lifecycle side.
-
-## Implementation note
-
-This module was originally implemented in Python
-(`customer_agent.approval.approval_store`) and was ported 1:1 to
-TypeScript; the approval contract described above is unchanged by the
-port.
