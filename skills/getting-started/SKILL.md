@@ -33,6 +33,10 @@ automatically once asked, pausing only where explicitly marked.
      the job can't proceed until the code is pushed to a git host. If
      the URL is rejected as not a git URL, relay that message and ask
      again.
+   - If it returns `status: "unrecognized_platform"`, the repo's platform is not one this Power
+     has enabled. Relay the `message` (it names the platforms that are enabled), tell the user
+     that more platforms can be turned on with the `AI_TRANSFORM_VALIDATOR_PLATFORMS` setting
+     (see the README), and stop: do not try to work around it.
    - Otherwise it succeeds immediately with a `jobId`, a generated or
      discovered test plan, a `reportUrl`, a `testPlanFile` (a JSON copy
      of the plan beside the report, used only to edit it), an
@@ -84,6 +88,18 @@ automatically once asked, pausing only where explicitly marked.
      from `upload_artifacts/reference/`; pass `referenceTests: "ignore"`
      to start without them), `coverageNote` and `nextSteps`. Show the
      user a short summary of `codebaseAnalysis`.
+   - It also carries `preflight`: a static report (nothing was executed)
+     of what a local baseline run will and will not cover. Show its
+     `summary` to the user. It names the Python version the project asks
+     for and the file it came from (a guess is marked as one), the
+     frameworks, databases and test runners found, per-area verdicts
+     (`will run`, `will be mocked or use a temporary database`,
+     `cannot be covered by a local run`, `not detected`), `readiness`
+     (`ready`, `partial`, `unlikely`) and `unpinned_dependencies` (a
+     warning, never a block). The local run supports Python 3.8 and
+     newer; for an older or unreadable version the run does not start
+     (not built). For a platform without a preflight the object says
+     "preflight is not built for <platform>".
    - If the response's `warnings` array is non-empty (for example
      "Local changes are not committed -- the VM will not see them.",
      "This commit is not on the remote yet -- the VM cannot check it
@@ -98,7 +114,10 @@ automatically once asked, pausing only where explicitly marked.
    `keepExisting: true`), then call `run_baseline_tests` without
    `confirmed`, show the user the returned `description` verbatim, and
    call it with `confirmed: true` only after the user says yes in this
-   conversation. The run is Python only, happens locally in a disposable
+   conversation. The run is Python only (3.8 and newer; it uses a host
+   interpreter that matches the project's version, or `uv` when the user has it; for a
+   version range a newer host Python is a warned last resort),
+   happens locally in a disposable
    copy of the repo, takes several minutes, and is read with
    `statusOnly: true` and `waitSeconds: 20` polls until it is no longer
    `running`. The job folder then also holds `generated-tests/` (the
@@ -108,6 +127,17 @@ automatically once asked, pausing only where explicitly marked.
    "Generated tests" section and the results. The user may skip this
    step; the plan and its approval work as before. None of these tools
    changes the job state.
+
+   The agent writes tests for every relevant type, including tests that need a
+   real database, a real service or a running application. A test that truly
+   needs one is marked, saved, approved and backed up, and labelled `unverified`:
+   written but never executed against the legacy code, and not evidence of coverage.
+   Running unverified tests on a VM, in Docker or against real services is not
+   built, and the Power cannot detect an unmarked test that secretly needs a real
+   service (it shows up as `failing-on-baseline`). The run response has a one-line
+   summary (`summary.summaryLine`), and `approve_test_plan` returns a
+   `verification_summary` of the same kind (read-only, it changes no approval):
+   show it to the user with the outcome.
 3. **Review (mandatory pause)**: tell the user the report is ready and
    give them the `reportUrl` link. Wait for their explicit decision
    (approve / revise / reject) — see the `test-plan-review` skill for
@@ -155,7 +185,7 @@ or compares a transformed version against the original. No test code
 is written by the Power itself for proposed scenarios (the calling
 agent writes baseline tests through `save_generated_tests`), and nothing
 compares a transformed version against the original. The baseline run
-is local and Python only; for Java, .NET, Node.js and PHP there is no
+is local and Python only; for any other platform there is no
 runner, no connectivity analysis and no syntax check (not built), and
 there is no VM execution. Steps 1–6
 above are the complete, real, working flow today — state that plainly
